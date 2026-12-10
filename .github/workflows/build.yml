@@ -2,7 +2,12 @@ name: Build mod
 
 on:
   push:
+    branches: [main]
+    tags: ["v*"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build:
@@ -20,6 +25,15 @@ jobs:
       - name: Build
         run: dotnet build NpcAdExporter.csproj -c Release -p:EnableModDeploy=false
 
+      - name: Stage installable ZIP for release
+        run: |
+          mkdir -p _releases
+          ZIP="$(find bin/Release/net6.0 -maxdepth 1 -type f -name '*.zip' | head -n 1)"
+          test -n "$ZIP"
+          cp "$ZIP" _releases/NpcAdExporter.zip
+          unzip -Z1 _releases/NpcAdExporter.zip | grep -qx 'NpcAdExporter/manifest.json'
+          unzip -Z1 _releases/NpcAdExporter.zip | grep -qx 'NpcAdExporter/NpcAdExporter.dll'
+
       - uses: actions/upload-artifact@v4
         with:
           name: NpcAdExporter
@@ -28,3 +42,16 @@ jobs:
             bin/Release/net6.0/*.zip
             bin/Release/net6.0/NpcAdExporter.dll
             bin/Release/net6.0/manifest.json
+
+      - name: Publish versioned GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          name: NPC Ad Exporter ${{ github.ref_name }}
+          body: |
+            Installable SMAPI mod release for Stardew Valley 1.6.
+
+            Download **NpcAdExporter.zip** and extract the included `NpcAdExporter/` folder into your Mods directory.
+          files: _releases/NpcAdExporter.zip
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
